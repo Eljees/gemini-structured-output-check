@@ -1,0 +1,3 @@
+{"ticket_id":"A001","priority":"normal","confidence":0.8,"tags":["billing"]}
+{"ticket_id":"A002","priority":"urgent","confidence":true,"tags":["account",7]}
+{"ticket_id":"A003","confidence":0.3,"tags":[],"extra":"no"}

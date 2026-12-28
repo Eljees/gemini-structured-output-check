@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "ticket_id": {"type": "string"},
+    "priority": {"type": "string", "enum": ["low", "normal", "high"]},
+    "confidence": {"type": "number"},
+    "tags": {"type": "array", "items": {"type": "string"}},
+    "assigned_to": {"type": ["string", "null"]}
+  },
+  "required": ["ticket_id", "priority", "confidence", "tags"],
+  "additionalProperties": false
+}
