@@ -69,8 +69,11 @@ Contract example:
 | required | unique list of declared object field names |
 | additionalProperties | boolean only; defaults to true |
 | items | required single schema when array is a declared type |
+| minItems, maxItems | optional inclusive nonnegative integer array lengths (integral JSON numbers accepted, booleans rejected); minItems must not exceed maxItems |
 | enum | nonempty list of JSON values, using JSON-aware equality (true is distinct from 1) |
 | title, description, $schema | optional text metadata, not assertions |
+
+For an array union, the bounds apply only to array values, not to other declared types such as null. Too-short or too-long arrays produce a `min-items` or `max-items` finding at the array path; item validation still runs.
 
 Unsupported keywords (including references, numeric/string bounds, combinators, patterns, and custom formats) are rejected instead of ignored. This is not a complete JSON Schema implementation, a Gemini API schema validator, or a guarantee that the provider accepts the same schema. Use a complete JSON Schema validator for full standards compliance. Duplicate JSON keys, NaN/Infinity and unpaired Unicode surrogates are rejected; numeric decimals are parsed without binary floating-point coercion. Integral numeric values such as 1.0 match integer. Each file is capped at 2 MiB, document nesting at 64 levels. Blank NDJSON lines are ignored and finding record numbers refer to physical input lines. Malformed individual records are reported as failures.
 
