@@ -9,7 +9,7 @@ MAX_BYTES = 2 * 1024 * 1024
 MAX_DEPTH = 64
 TYPES = {"object", "array", "string", "integer", "number", "boolean", "null"}
 KEYWORDS = {"type", "properties", "required", "enum", "items", "additionalProperties",
-            "title", "description", "$schema"}
+            "minItems", "maxItems", "title", "description", "$schema"}
 
 
 class ContractError(ValueError):
@@ -119,6 +119,14 @@ def check_schema(schema, path="", depth=0):
         fail("items requires array type")
     if "array" in types and "items" not in schema:
         fail("array type requires an items schema")
+    for key in ("minItems", "maxItems"):
+        if key in schema:
+            if "array" not in types:
+                fail(f"{key} requires array type")
+            if not matches_type(schema[key], "integer") or schema[key] < 0:
+                fail(f"{key} must be a nonnegative integer")
+    if "minItems" in schema and "maxItems" in schema and schema["minItems"] > schema["maxItems"]:
+        fail("minItems must not exceed maxItems")
     for key, child in properties.items():
         check_schema(child, pointer(pointer(path, "properties"), key), depth + 1)
     if "items" in schema:
@@ -179,6 +187,10 @@ def validate(value, schema, path=""):
             elif schema.get("additionalProperties", True) is False:
                 add("additional-property", "property is not declared", pointer(path, key))
     elif isinstance(value, list):
+        if "minItems" in schema and len(value) < schema["minItems"]:
+            add("min-items", "array contains fewer items than minItems")
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            add("max-items", "array contains more items than maxItems")
         for index, element in enumerate(value):
             findings.extend(validate(element, schema["items"], pointer(path, index)))
     return findings

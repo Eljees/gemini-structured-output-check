@@ -50,6 +50,50 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(validate(value, {"type": ["string", "null"]}), [])
         self.assertTrue(validate(0, {"type": ["string", "null"]}))
 
+    def test_array_bounds_exact_and_empty(self):
+        schema = {"type": "array", "items": {"type": "number"},
+                  "minItems": 1, "maxItems": 2}
+        check_schema(schema)
+        for value in ([1], [1, 2]):
+            self.assertEqual(validate(value, schema), [])
+        self.assertEqual([f["code"] for f in validate([], schema)], ["min-items"])
+        self.assertEqual([f["code"] for f in validate([1, 2, 3], schema)], ["max-items"])
+        for limit in ("minItems", "maxItems"):
+            zero = {"type": "array", "items": {"type": "number"}, limit: 0}
+            self.assertFalse(validate([], zero))
+        self.assertTrue(validate([1], {**schema, "minItems": 0, "maxItems": 0}))
+
+    def test_nullable_array_bounds_and_children(self):
+        schema = {"type": "object", "properties": {
+            "items/~": {"type": ["array", "null"], "items": {"type": "string"},
+                        "minItems": 1, "maxItems": 1}}}
+        check_schema(schema)
+        self.assertEqual(validate({"items/~": None}, schema), [])
+        self.assertEqual(validate({"items/~": ["ok"]}, schema), [])
+        self.assertEqual([(f["code"], f["path"]) for f in
+                          validate({"items/~": ["ok", 22]}, schema)],
+                         [("max-items", "/items~1~0"), ("type", "/items~1~0/1")])
+        self.assertEqual([f["code"] for f in validate({"items/~": True}, schema)], ["type"])
+
+    def test_invalid_array_bounds_rejected(self):
+        base = {"type": "array", "items": {"type": "string"}}
+        for keyword in ("minItems", "maxItems"):
+            for bad in (-1, True, "2", None, parse_json("1.5")):
+                with self.subTest(keyword=keyword, bad=bad), self.assertRaisesRegex(
+                        ContractError, keyword + " must be a nonnegative integer"):
+                    check_schema({**base, keyword: bad})
+            with self.assertRaisesRegex(ContractError, keyword + " requires array type"):
+                check_schema({"type": "string", keyword: 1})
+        with self.assertRaisesRegex(ContractError, "minItems must not exceed maxItems"):
+            check_schema({**base, "minItems": 2, "maxItems": 1})
+
+    def test_array_bounds_accept_integral_json_numbers(self):
+        schema = parse_json('{"type":"array","items":{"type":"integer"},'
+                            '"minItems":1.0,"maxItems":2e0}')
+        check_schema(schema)
+        self.assertEqual(validate([1], schema), [])
+        self.assertTrue(validate([1, 2, 3], schema))
+
     def test_pointer_escape(self):
         schema = {"type": "object", "properties": {"a/~": {"type": "array", "items": {"type": "number"}}}}
         self.assertEqual(validate({"a/~": ["wrong"]}, schema)[0]["path"], "/a~1~0/0")
@@ -91,6 +135,21 @@ class CliTests(unittest.TestCase):
         result = self.run_cli(s, ROOT / "examples/batch.ndjson", "--ndjson", "--json")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(json.loads(result.stdout)["findings"], 5)
+
+    def test_cli_array_bounds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            schema, records = Path(tmp) / "contract.json", Path(tmp) / "responses.ndjson"
+            schema.write_text('{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":1}')
+            records.write_text('[]\n["ok"]\n["a","b"]\n')
+            result = self.run_cli(schema, records, "--ndjson", "--json")
+            self.assertEqual(result.returncode, 1)
+            report = json.loads(result.stdout)
+            self.assertEqual((report["passed"], report["failed"]), (1, 2))
+            self.assertEqual([r["findings"] for r in report["results"]][1], [])
+            self.assertEqual([r["findings"][0]["code"] for r in report["results"] if not r["valid"]],
+                             ["min-items", "max-items"])
+            schema.write_text('{"type":"array","items":{"type":"string"},"maxItems":true}')
+            self.assertEqual(self.run_cli(schema, records, "--ndjson").returncode, 2)
 
     def test_cli_limit(self):
         result = self.run_cli(ROOT / "examples/contract.json", ROOT / "examples/batch.ndjson",
